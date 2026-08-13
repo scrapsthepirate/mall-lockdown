@@ -1,0 +1,8 @@
+std = "roblox"
+
+[lints]
+# The codebase intentionally shadows in small scopes (e.g. `local player`
+# inside per-player loops). Flagging every one adds noise without value.
+shadowing = "allow"
+# Luau's `+=` family parses fine; selene's older grammar can misflag it.
+mixed_table = "allow"

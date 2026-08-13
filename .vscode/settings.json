@@ -1,0 +1,32 @@
+{
+  // ── Luau LSP ──
+  // Reads the Rojo project so it knows a ModuleScript at
+  // src/ReplicatedStorage/Shared/Config.lua is really
+  // game.ReplicatedStorage.Shared.Config. Without this, every
+  // require() in the codebase shows as an unknown type.
+  "luau-lsp.sourcemap.enabled": true,
+  "luau-lsp.sourcemap.rojoProjectFile": "default.project.json",
+  "luau-lsp.sourcemap.autogenerate": true,
+  "luau-lsp.types.roblox": true,
+  "luau-lsp.completion.suggestImports": true,
+
+  // This project uses .lua, not .luau. Without this mapping the
+  // language server ignores every file you have.
+  "files.associations": { "*.lua": "luau" },
+
+  // ── Formatting ──
+  "[luau]": {
+    "editor.defaultFormatter": "JohnnyMorganz.stylua",
+    "editor.formatOnSave": true
+  },
+
+  // ── Noise reduction ──
+  "files.exclude": {
+    "**/__pycache__": true,
+    "sourcemap.json": true
+  },
+  "search.exclude": {
+    "assets/**": true,
+    "image-search/**": true
+  }
+}

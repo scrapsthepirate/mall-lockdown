@@ -1,0 +1,9 @@
+# Matches the existing codebase: tabs, double quotes, generous width.
+# Running stylua with anything else would reformat all 48 files and make
+# your next diff unreadable.
+column_width = 120
+line_endings = "Unix"
+indent_type = "Tabs"
+indent_width = 4
+quote_style = "AutoPreferDouble"
+call_parentheses = "Always"

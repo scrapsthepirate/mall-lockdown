@@ -1,0 +1,26 @@
+# Built place files — regenerate with `rojo build`, never commit
+*.rbxl
+*.rbxlx
+*.rbxm
+*.rbxmx
+*.rbxl.lock
+*.rbxlx.lock
+
+# Generated for luau-lsp; rebuilt on demand
+sourcemap.json
+
+# Wally, if you add packages later
+/Packages
+/DevPackages
+
+# Local tool installs
+/.rokit
+/.aftman
+
+# OS noise
+.DS_Store
+Thumbs.db
+
+# Python scratch from asset tooling
+__pycache__/
+*.pyc

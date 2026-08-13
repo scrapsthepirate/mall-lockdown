@@ -1,0 +1,37 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Rojo: serve",
+      "type": "shell",
+      "command": "rojo serve default.project.json",
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated" }
+    },
+    {
+      "label": "Rojo: build place",
+      "type": "shell",
+      "command": "rojo build default.project.json -o MallLockdown.rbxl",
+      "problemMatcher": []
+    },
+    {
+      "label": "Rojo: sourcemap",
+      "type": "shell",
+      "command": "rojo sourcemap default.project.json -o sourcemap.json",
+      "problemMatcher": []
+    },
+    {
+      "label": "Lint (selene)",
+      "type": "shell",
+      "command": "selene src",
+      "problemMatcher": []
+    },
+    {
+      "label": "Format check (stylua)",
+      "type": "shell",
+      "command": "stylua --check src",
+      "problemMatcher": []
+    }
+  ]
+}
