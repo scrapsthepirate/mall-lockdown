@@ -1,0 +1,239 @@
+From e7b9ab368eaa64a5171837c17b2a039daf7abc0f Mon Sep 17 00:00:00 2001
+From: dev <dev@local>
+Date: Fri, 14 Aug 2026 00:46:27 +0000
+Subject: [PATCH] Bag weight: loot slows you down
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+THE missing decision. carried[] was a pure accumulator — $50 and
+$50,000 felt identical, so 'should I leave?' had one answer.
+
+- Config: WEIGHT_ENABLED/MIN_MULTIPLIER/HALF_VALUE/FREE_VALUE
+- ProgressionService.WeightMultiplier(): hyperbolic curve, floors at
+  0.50 so a big bag is a liability, never a soft-lock
+- Hooked to every carried[] mutation: pickup slows, extract/bust restore
+- HUD shows '-N% SPEED' on the BAG pill once the slow is perceptible
+- Both cross-requires late-bound: no cycle
+
+First $250 weightless so early pickups feel free. Depth 15 on base
+Boots is reachable empty (72s/90s) but not while carrying $8k+ —
+that is the gamble the loop was missing.
+---
+ src/ReplicatedStorage/Shared/Config.lua       | 33 +++++++++++++++++
+ .../Modules/HeistService.lua                  | 34 ++++++++++++++++-
+ .../Modules/ProgressionService.lua            | 37 ++++++++++++++++++-
+ .../StarterPlayerScripts/HeistHUD.client.lua  | 24 +++++++++++-
+ 4 files changed, 125 insertions(+), 3 deletions(-)
+
+diff --git a/src/ReplicatedStorage/Shared/Config.lua b/src/ReplicatedStorage/Shared/Config.lua
+index e141390..1938b62 100644
+--- a/src/ReplicatedStorage/Shared/Config.lua
++++ b/src/ReplicatedStorage/Shared/Config.lua
+@@ -107,6 +107,39 @@ Config.LOCKDOWN_TIME = 90      -- seconds to extract once lockdown hits
+ -- Every second you deliberately remain in lockdown is worth this much
+ -- on a successful getaway. Risk/reward: busting pays none of it.
+ Config.LOCKDOWN_STAY_BONUS_PER_SECOND = 8
++-- ── BAG WEIGHT ──────────────────────────────────────────────
++-- THE decision the loop was missing.
++--
++-- Before this, carried[] was a pure accumulator: read for the HUD and
++-- for the payout, and nothing else. Carrying $50 and carrying $50,000
++-- felt identical, so "should I leave?" had exactly one answer — smash
++-- until the timer forces you out. There was no greed to punish.
++--
++-- Now loot slows you down. A full bag is a liability you have to run
++-- home with, which is what turns depth into a real gamble and makes
++-- Grip Boots a meaningful purchase rather than a flat buff.
++--
++-- CURVE: speed = base * (1 - (1 - FLOOR) * v / (v + HALF))
++-- Hyperbolic, not linear. Early loot costs almost nothing (the first
++-- few hundred dollars shouldn't feel like a punishment), the middle
++-- bites, and it asymptotes at FLOOR so a huge bag is never a
++-- soft-lock — you can always still walk home, just painfully.
++Config.WEIGHT_ENABLED = true
++
++-- Hard floor on the slow. 0.50 = you never drop below half speed no
++-- matter how rich you are. Below ~0.45 a deep run stops being tense and
++-- starts being unplayable.
++Config.WEIGHT_MIN_MULTIPLIER = 0.50
++
++-- Carried value at which you've eaten HALF the maximum penalty.
++-- Tuned against real earnings: a typical run banks 2-6k, so the bite
++-- starts being felt right around the point players get greedy.
++Config.WEIGHT_HALF_VALUE = 8000
++
++-- Below this you move at full speed. Stops the very first pickup of a
++-- run from registering as "the game got worse."
++Config.WEIGHT_FREE_VALUE = 250
++
+ Config.EXTRACT_CHANNEL = 3      -- seconds standing in the zone to escape
+ Config.EXTRACT_RADIUS = 5       -- zone detection radius (matches the pad visual)
+ Config.RESULT_HOLD = 3          -- pause between run end and world reset
+diff --git a/src/ServerScriptService/Modules/HeistService.lua b/src/ServerScriptService/Modules/HeistService.lua
+index 0bac4db..dc1930e 100644
+--- a/src/ServerScriptService/Modules/HeistService.lua
++++ b/src/ServerScriptService/Modules/HeistService.lua
+@@ -78,6 +78,27 @@ local lockdownTrack = nil         -- SoundService.Lockdown (heist loop)
+ 
+ -- Late-required in Init (no cycle: IntegrityService requires nothing of ours).
+ local integrityService = nil
++-- ProgressionService owns walkspeed. Late-bound because IT requires US
++-- for the weight lookup, so a top-level require here would be a cycle.
++local progressionService = nil
++local function getProgression()
++	if progressionService then return progressionService end
++	local ok, result = pcall(function()
++		return require(Modules:WaitForChild("ProgressionService"))
++	end)
++	if ok then progressionService = result end
++	return progressionService
++end
++
++-- The bag changed, so the player's speed has changed. Every path that
++-- touches carried[] must call this or the weight silently desyncs from
++-- what the player is actually holding.
++local function refreshWeight(player)
++	local progression = getProgression()
++	if progression and progression.ApplyWalkSpeed then
++		progression.ApplyWalkSpeed(player)
++	end
++end
+ 
+ local heistStateRemote, carriedRemote, resultRemote, extractRemote, flagsRemote
+ local broadcastAt = 0
+@@ -144,7 +165,15 @@ local function broadcastState(force)
+ end
+ 
+ local function sendCarried(player)
+-	carriedRemote:FireClient(player, carried[player] or 0)
++	-- Ship the weight multiplier alongside the amount. A slow the player
++	-- can feel but not SEE reads as the game being broken, so the HUD
++	-- needs to attribute it to the bag explicitly.
++	local weight = 1
++	local progression = getProgression()
++	if progression and progression.WeightMultiplier then
++		weight = progression.WeightMultiplier(player)
++	end
++	carriedRemote:FireClient(player, carried[player] or 0, weight)
+ end
+ 
+ local function teleportToSpawn(player)
+@@ -282,6 +311,7 @@ local function onExtracted(player)
+ 	local payout = amount + duffelBonus + vipBonus + stayBonus + contractBonus
+ 	carried[player] = nil
+ 	extractProgress[player] = nil
++	refreshWeight(player) -- bag banked: full speed restored
+ 
+ 	DataService.AddCash(player, payout) -- bag + stay bonus + completed contract only
+ 	local summary = makeRunSummary(player, true, amount, stayBonus)
+@@ -312,6 +342,7 @@ local function failPlayer(player, reason)
+ 	summary.ContractBonus = 0
+ 	carried[player] = nil
+ 	extractProgress[player] = nil
++	refreshWeight(player) -- bag lost: no reason to stay slow
+ 	HeistService.NoteLostBag(player, amount) -- enables Second Chance
+ 
+ 	sendCarried(player)
+@@ -448,6 +479,7 @@ function HeistService.AddCarried(player, amount)
+ 	carried[player] = (carried[player] or 0) + amount
+ 	statsFor(player).LootEarned += amount
+ 	sendCarried(player)
++	refreshWeight(player) -- heavier bag, slower player
+ 	return carried[player]
+ end
+ 
+diff --git a/src/ServerScriptService/Modules/ProgressionService.lua b/src/ServerScriptService/Modules/ProgressionService.lua
+index 4ec445c..1fe6ba3 100644
+--- a/src/ServerScriptService/Modules/ProgressionService.lua
++++ b/src/ServerScriptService/Modules/ProgressionService.lua
+@@ -116,14 +116,49 @@ end
+ -- Boots are the only gear line with a live character effect, so
+ -- ProgressionService owns applying it: on spawn, and again the instant a
+ -- purchase lands (no relog, no respawn).
++-- Late-bound to avoid a require cycle: HeistService owns carried[] and
++-- already requires half the codebase. Resolved on first use.
++local heistService = nil
++local function getHeist()
++	if heistService then return heistService end
++	local ok, result = pcall(function()
++		return require(Modules:WaitForChild("HeistService"))
++	end)
++	if ok then heistService = result end
++	return heistService
++end
++
++-- How much the bag is slowing this player down, 0..1.
++--
++-- Hyperbolic decay so the FIRST loot is nearly free and the curve
++-- asymptotes at the floor — a rich player is slow, never stuck. See the
++-- comment block on Config.WEIGHT_ENABLED for why this exists at all.
++function ProgressionService.WeightMultiplier(player)
++	if not Config.WEIGHT_ENABLED then return 1 end
++	local heist = getHeist()
++	if not heist or not heist.GetCarried then return 1 end
++
++	local carried = heist.GetCarried(player) or 0
++	carried -= Config.WEIGHT_FREE_VALUE
++	if carried <= 0 then return 1 end
++
++	local floor = Config.WEIGHT_MIN_MULTIPLIER
++	local half = Config.WEIGHT_HALF_VALUE
++	return 1 - (1 - floor) * (carried / (carried + half))
++end
++
+ local function applyWalkSpeed(player)
+ 	local character = player.Character
+ 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+ 	if not humanoid then return end
+ 	if not DataService.Get(player) then return end
+-	humanoid.WalkSpeed = Gear.Value("Boots", DataService.GetGearLevel(player, "Boots"))
++	local base = Gear.Value("Boots", DataService.GetGearLevel(player, "Boots"))
++	humanoid.WalkSpeed = base * ProgressionService.WeightMultiplier(player)
+ end
+ 
++-- Exposed so HeistService can re-apply the moment carried[] changes.
++ProgressionService.ApplyWalkSpeed = applyWalkSpeed
++
+ local function watchBoots(player)
+ 	player.CharacterAdded:Connect(function(character)
+ 		-- Wait for the Humanoid rather than assuming it exists yet;
+diff --git a/src/StarterPlayer/StarterPlayerScripts/HeistHUD.client.lua b/src/StarterPlayer/StarterPlayerScripts/HeistHUD.client.lua
+index 252bc81..3f85464 100644
+--- a/src/StarterPlayer/StarterPlayerScripts/HeistHUD.client.lua
++++ b/src/StarterPlayer/StarterPlayerScripts/HeistHUD.client.lua
+@@ -715,8 +715,30 @@ local function commitBag(amount)
+ 	popIn.Completed:Once(function() popOut:Play() end)
+ end
+ 
+-Remotes.Get(Remotes.CARRIED).OnClientEvent:Connect(function(amount)
++-- Weight readout on the BAG pill. Without this the player just feels
++-- sluggish and blames the game; naming the cause turns a mystery
++-- slowdown into a legible cost they chose to take on.
++local bagWeightLabel = UIStyle.label(bagPill, {
++	text = "", size = UDim2.new(1, -14, 0, 12), pos = UDim2.new(0, 7, 1, -13),
++	align = Enum.TextXAlignment.Right, bold = true, color = C.Warn, min = 8, max = 11,
++})
++bagWeightLabel.Visible = false
++
++Remotes.Get(Remotes.CARRIED).OnClientEvent:Connect(function(amount, weight)
+ 	amount = tonumber(amount) or 0
++
++	-- Only surface it once the slow is actually perceptible. Showing
++	-- "-2% SPEED" on the first pickup is noise.
++	weight = tonumber(weight) or 1
++	local penalty = math.floor((1 - weight) * 100 + 0.5)
++	if penalty >= 5 then
++		bagWeightLabel.Visible = true
++		bagWeightLabel.Text = ("-%d%% SPEED"):format(penalty)
++		-- Amber while it's an annoyance, red once it's genuinely dangerous.
++		bagWeightLabel.TextColor3 = (penalty >= 30) and C.Bad or C.Warn
++	else
++		bagWeightLabel.Visible = false
++	end
+ 	-- Anything that is NOT a gain lands immediately: bag emptied on
+ 	-- extract/bust, or a fresh sync on join.
+ 	if amount <= bagShown then
+-- 
+2.47.3
+

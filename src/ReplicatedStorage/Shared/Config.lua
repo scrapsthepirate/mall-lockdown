@@ -107,6 +107,39 @@ Config.LOCKDOWN_TIME = 90      -- seconds to extract once lockdown hits
 -- Every second you deliberately remain in lockdown is worth this much
 -- on a successful getaway. Risk/reward: busting pays none of it.
 Config.LOCKDOWN_STAY_BONUS_PER_SECOND = 8
+-- ── BAG WEIGHT ──────────────────────────────────────────────
+-- THE decision the loop was missing.
+--
+-- Before this, carried[] was a pure accumulator: read for the HUD and
+-- for the payout, and nothing else. Carrying $50 and carrying $50,000
+-- felt identical, so "should I leave?" had exactly one answer — smash
+-- until the timer forces you out. There was no greed to punish.
+--
+-- Now loot slows you down. A full bag is a liability you have to run
+-- home with, which is what turns depth into a real gamble and makes
+-- Grip Boots a meaningful purchase rather than a flat buff.
+--
+-- CURVE: speed = base * (1 - (1 - FLOOR) * v / (v + HALF))
+-- Hyperbolic, not linear. Early loot costs almost nothing (the first
+-- few hundred dollars shouldn't feel like a punishment), the middle
+-- bites, and it asymptotes at FLOOR so a huge bag is never a
+-- soft-lock — you can always still walk home, just painfully.
+Config.WEIGHT_ENABLED = true
+
+-- Hard floor on the slow. 0.50 = you never drop below half speed no
+-- matter how rich you are. Below ~0.45 a deep run stops being tense and
+-- starts being unplayable.
+Config.WEIGHT_MIN_MULTIPLIER = 0.50
+
+-- Carried value at which you've eaten HALF the maximum penalty.
+-- Tuned against real earnings: a typical run banks 2-6k, so the bite
+-- starts being felt right around the point players get greedy.
+Config.WEIGHT_HALF_VALUE = 8000
+
+-- Below this you move at full speed. Stops the very first pickup of a
+-- run from registering as "the game got worse."
+Config.WEIGHT_FREE_VALUE = 250
+
 Config.EXTRACT_CHANNEL = 3      -- seconds standing in the zone to escape
 Config.EXTRACT_RADIUS = 5       -- zone detection radius (matches the pad visual)
 Config.RESULT_HOLD = 3          -- pause between run end and world reset

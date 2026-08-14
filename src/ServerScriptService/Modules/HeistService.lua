@@ -78,6 +78,27 @@ local lockdownTrack = nil         -- SoundService.Lockdown (heist loop)
 
 -- Late-required in Init (no cycle: IntegrityService requires nothing of ours).
 local integrityService = nil
+-- ProgressionService owns walkspeed. Late-bound because IT requires US
+-- for the weight lookup, so a top-level require here would be a cycle.
+local progressionService = nil
+local function getProgression()
+	if progressionService then return progressionService end
+	local ok, result = pcall(function()
+		return require(Modules:WaitForChild("ProgressionService"))
+	end)
+	if ok then progressionService = result end
+	return progressionService
+end
+
+-- The bag changed, so the player's speed has changed. Every path that
+-- touches carried[] must call this or the weight silently desyncs from
+-- what the player is actually holding.
+local function refreshWeight(player)
+	local progression = getProgression()
+	if progression and progression.ApplyWalkSpeed then
+		progression.ApplyWalkSpeed(player)
+	end
+end
 
 local heistStateRemote, carriedRemote, resultRemote, extractRemote, flagsRemote
 local broadcastAt = 0
@@ -144,7 +165,15 @@ local function broadcastState(force)
 end
 
 local function sendCarried(player)
-	carriedRemote:FireClient(player, carried[player] or 0)
+	-- Ship the weight multiplier alongside the amount. A slow the player
+	-- can feel but not SEE reads as the game being broken, so the HUD
+	-- needs to attribute it to the bag explicitly.
+	local weight = 1
+	local progression = getProgression()
+	if progression and progression.WeightMultiplier then
+		weight = progression.WeightMultiplier(player)
+	end
+	carriedRemote:FireClient(player, carried[player] or 0, weight)
 end
 
 local function teleportToSpawn(player)
@@ -282,6 +311,7 @@ local function onExtracted(player)
 	local payout = amount + duffelBonus + vipBonus + stayBonus + contractBonus
 	carried[player] = nil
 	extractProgress[player] = nil
+	refreshWeight(player) -- bag banked: full speed restored
 
 	DataService.AddCash(player, payout) -- bag + stay bonus + completed contract only
 	local summary = makeRunSummary(player, true, amount, stayBonus)
@@ -312,6 +342,7 @@ local function failPlayer(player, reason)
 	summary.ContractBonus = 0
 	carried[player] = nil
 	extractProgress[player] = nil
+	refreshWeight(player) -- bag lost: no reason to stay slow
 	HeistService.NoteLostBag(player, amount) -- enables Second Chance
 
 	sendCarried(player)
@@ -448,6 +479,7 @@ function HeistService.AddCarried(player, amount)
 	carried[player] = (carried[player] or 0) + amount
 	statsFor(player).LootEarned += amount
 	sendCarried(player)
+	refreshWeight(player) -- heavier bag, slower player
 	return carried[player]
 end
 

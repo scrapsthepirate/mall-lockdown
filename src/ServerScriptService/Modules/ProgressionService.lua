@@ -116,13 +116,48 @@ end
 -- Boots are the only gear line with a live character effect, so
 -- ProgressionService owns applying it: on spawn, and again the instant a
 -- purchase lands (no relog, no respawn).
+-- Late-bound to avoid a require cycle: HeistService owns carried[] and
+-- already requires half the codebase. Resolved on first use.
+local heistService = nil
+local function getHeist()
+	if heistService then return heistService end
+	local ok, result = pcall(function()
+		return require(Modules:WaitForChild("HeistService"))
+	end)
+	if ok then heistService = result end
+	return heistService
+end
+
+-- How much the bag is slowing this player down, 0..1.
+--
+-- Hyperbolic decay so the FIRST loot is nearly free and the curve
+-- asymptotes at the floor — a rich player is slow, never stuck. See the
+-- comment block on Config.WEIGHT_ENABLED for why this exists at all.
+function ProgressionService.WeightMultiplier(player)
+	if not Config.WEIGHT_ENABLED then return 1 end
+	local heist = getHeist()
+	if not heist or not heist.GetCarried then return 1 end
+
+	local carried = heist.GetCarried(player) or 0
+	carried -= Config.WEIGHT_FREE_VALUE
+	if carried <= 0 then return 1 end
+
+	local floor = Config.WEIGHT_MIN_MULTIPLIER
+	local half = Config.WEIGHT_HALF_VALUE
+	return 1 - (1 - floor) * (carried / (carried + half))
+end
+
 local function applyWalkSpeed(player)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if not humanoid then return end
 	if not DataService.Get(player) then return end
-	humanoid.WalkSpeed = Gear.Value("Boots", DataService.GetGearLevel(player, "Boots"))
+	local base = Gear.Value("Boots", DataService.GetGearLevel(player, "Boots"))
+	humanoid.WalkSpeed = base * ProgressionService.WeightMultiplier(player)
 end
+
+-- Exposed so HeistService can re-apply the moment carried[] changes.
+ProgressionService.ApplyWalkSpeed = applyWalkSpeed
 
 local function watchBoots(player)
 	player.CharacterAdded:Connect(function(character)

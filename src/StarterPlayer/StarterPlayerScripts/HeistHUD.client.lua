@@ -715,8 +715,30 @@ local function commitBag(amount)
 	popIn.Completed:Once(function() popOut:Play() end)
 end
 
-Remotes.Get(Remotes.CARRIED).OnClientEvent:Connect(function(amount)
+-- Weight readout on the BAG pill. Without this the player just feels
+-- sluggish and blames the game; naming the cause turns a mystery
+-- slowdown into a legible cost they chose to take on.
+local bagWeightLabel = UIStyle.label(bagPill, {
+	text = "", size = UDim2.new(1, -14, 0, 12), pos = UDim2.new(0, 7, 1, -13),
+	align = Enum.TextXAlignment.Right, bold = true, color = C.Warn, min = 8, max = 11,
+})
+bagWeightLabel.Visible = false
+
+Remotes.Get(Remotes.CARRIED).OnClientEvent:Connect(function(amount, weight)
 	amount = tonumber(amount) or 0
+
+	-- Only surface it once the slow is actually perceptible. Showing
+	-- "-2% SPEED" on the first pickup is noise.
+	weight = tonumber(weight) or 1
+	local penalty = math.floor((1 - weight) * 100 + 0.5)
+	if penalty >= 5 then
+		bagWeightLabel.Visible = true
+		bagWeightLabel.Text = ("-%d%% SPEED"):format(penalty)
+		-- Amber while it's an annoyance, red once it's genuinely dangerous.
+		bagWeightLabel.TextColor3 = (penalty >= 30) and C.Bad or C.Warn
+	else
+		bagWeightLabel.Visible = false
+	end
 	-- Anything that is NOT a gain lands immediately: bag emptied on
 	-- extract/bust, or a fresh sync on join.
 	if amount <= bagShown then
