@@ -30,6 +30,7 @@ local Players = game:GetService("Players")
 local Debris = game:GetService("Debris")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Log = require(Shared:WaitForChild("Log"))
 local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 
@@ -397,7 +398,7 @@ local function resolveBody(instance)
 	end
 	local primary = instance.PrimaryPart
 	if primary then
-		print(("[MallHeist] %s: no 'Body' part — using PrimaryPart '%s'. Rename your main part 'Body' to control this."):format(instance:GetFullName(), primary.Name))
+		Log.verbose("Breakable", ("%s: no 'Body' part — using PrimaryPart '%s'. Rename your main part 'Body' to control this."):format(instance:GetFullName(), primary.Name))
 		return primary
 	end
 	local biggest, biggestVolume = nil, 0
@@ -410,7 +411,7 @@ local function resolveBody(instance)
 		end
 	end
 	if biggest then
-		print(("[MallHeist] %s: no 'Body' part — using largest part '%s'. Rename the intended part 'Body' to control this."):format(instance:GetFullName(), biggest.Name))
+		Log.verbose("Breakable", ("%s: no 'Body' part — using largest part '%s'. Rename the intended part 'Body' to control this."):format(instance:GetFullName(), biggest.Name))
 	end
 	return biggest
 end
@@ -640,7 +641,7 @@ function BreakableService.Damage(model, hitPos, normal, hitter, amount, byProxy)
 		for _, cb in ipairs(brokenCallbacks) do
 			task.spawn(cb, model, hitPos, state.lootId, hitter)
 		end
-		print(("[MallHeist] %s destroyed (loot id: %s)"):format(model.Name, state.lootId))
+		Log.verbose("Breakable", ("%s destroyed (loot id: %s)"):format(model.Name, state.lootId))
 
 		if state.respawnTime > 0 then
 			task.delay(state.respawnTime, function()
@@ -735,7 +736,7 @@ function BreakableService.Init()
 		end
 		walls[instance] = nil
 	end)
-	print(("[MallHeist] BreakableService live: %d breakable(s), %d skipped"):format(registeredCount, skippedCount))
+	Log.boot("Breakable", ("BreakableService live: %d breakable(s), %d skipped"):format(registeredCount, skippedCount))
 	if skippedCount > 0 then
 		warn(("[MallHeist] %d tagged thing(s) were skipped — scroll up, each one says why."):format(skippedCount))
 	end

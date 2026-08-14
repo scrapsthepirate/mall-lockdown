@@ -26,6 +26,7 @@ local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Log = require(Shared:WaitForChild("Log"))
 local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local ToolTiers = require(Shared:WaitForChild("ToolTiers"))
@@ -105,7 +106,7 @@ local function onBuyTier(player, wantTier)
 	PrototypeSetup.GiveTool(player, true) -- rebuild hammer at the new tier
 	tierOwnedRemote:FireClient(player, wantTier, DataService.GetCash(player))
 	notice(player, ("Equipped: %s — damage x%d"):format(def.Name, def.Damage))
-	print(("[MallHeist] %s upgraded to tier %d (%s)"):format(player.Name, wantTier, def.Name))
+	Log.event("Progression", ("%s upgraded to tier %d (%s)"):format(player.Name, wantTier, def.Name))
 end
 
 -- ---------------------------------------------------------
@@ -206,7 +207,7 @@ local function onBuyGear(player, lineId)
 
 	gearStateRemote:FireClient(player, DataService.GetGearSnapshot(player), DataService.GetCash(player))
 	notice(player, ("%s → %s"):format(line.Name, line.Format(Gear.Value(lineId, nextLevel))))
-	print(("[MallLockdown] %s bought %s level %d for $%d"):format(player.Name, lineId, nextLevel, cost))
+	Log.event("Progression", ("%s bought %s level %d for $%d"):format(player.Name, lineId, nextLevel, cost))
 end
 
 -- ---------------------------------------------------------
@@ -253,7 +254,7 @@ local function decorateGate(gate)
 			DataService.UnlockWing(player, wingId)
 			openGate(gate)
 			notice(player, ("%s unlocked — go get rich."):format(wingId))
-			print(("[MallHeist] %s unlocked wing '%s' for $%d"):format(player.Name, wingId, cost))
+			Log.event("Progression", ("%s unlocked wing '%s' for $%d"):format(player.Name, wingId, cost))
 		else
 			notice(player, ("Need $%d more to unlock %s"):format(cost - DataService.GetCash(player), wingId))
 		end
@@ -332,7 +333,7 @@ local function decorateEndlessGate(gate)
 		AchievementService.RecordAnnexOwner(player)
 		openEndlessAnnex()
 		notice(player, "Endless Wing unlocked — depth pays, but you still have to make it home.")
-		print(("[MallHeist] %s unlocked the Endless Wing for $%d"):format(player.Name, cost))
+		Log.event("Progression", ("%s unlocked the Endless Wing for $%d"):format(player.Name, cost))
 	end)
 
 	-- If this server already has a returning owner, reflect it as soon
@@ -379,7 +380,7 @@ function ProgressionService.Init()
 		restoreEndlessAccess(player)
 	end
 
-	print("[MallLockdown] ProgressionService ready (hammers + gear + wing gates)")
+	Log.boot("Progression", "ProgressionService ready (hammers + gear + wing gates)")
 end
 
 return ProgressionService

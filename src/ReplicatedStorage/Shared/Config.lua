@@ -21,7 +21,7 @@ Config.INPUT_BUFFER = 0.15      -- click slightly early? it still swings when re
 -- which the old swept-sphere cast could (sweeps skip initial overlaps).
 Config.HIT_BOX_WIDTH = 5        -- sideways forgiveness
 Config.HIT_BOX_HEIGHT = 5       -- vertical forgiveness
-Config.DEBUG_HITS = true        -- prints hit/miss to server Output while testing
+Config.DEBUG_HITS = false       -- SHIP: false. Prints hit/miss on EVERY swing.
 
 -- ── SWING HITBOX VISUALIZER ─────────────────────────────────
 -- Draws the EXACT box the server tested for each swing, colour-coded by
@@ -43,7 +43,7 @@ Config.DEBUG_SHOW_HITBOX = false
 Config.DEBUG_HITBOX_DURATION = 1.5
 
 -- Also draw the voxel carve sphere (where destruction is applied).
-Config.DEBUG_SHOW_CARVE = true
+Config.DEBUG_SHOW_CARVE = false
 
 -- Let players toggle it live with a key instead of restarting. Set to
 -- nil to disable the keybind entirely.

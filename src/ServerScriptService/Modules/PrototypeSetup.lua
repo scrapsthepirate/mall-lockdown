@@ -21,6 +21,7 @@ local StarterPack = game:GetService("StarterPack")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Log = require(Shared:WaitForChild("Log"))
 local Config = require(Shared:WaitForChild("Config"))
 local ToolTiers = require(Shared:WaitForChild("ToolTiers"))
 local UIStyle = require(Shared:WaitForChild("UIStyle"))
@@ -560,14 +561,14 @@ function Setup.Build()
 	else
 		-- Builder's map active: self-heal the essentials so they can
 		-- focus on making stores. (Validator nags about the rest.)
-		print("[MallHeist] workspace.MallSection found — gray box disabled, self-healing essentials.")
+		Log.boot("Setup", "workspace.MallSection found — gray box disabled, self-healing essentials.")
 
 		local spawn = CollectionService:GetTagged("HeistSpawn")[1]
 		if not spawn then
 			spawn = workspace:FindFirstChildOfClass("SpawnLocation")
 			if spawn then
 				CollectionService:AddTag(spawn, "HeistSpawn")
-				print("[MallHeist] Auto-tagged your SpawnLocation as HeistSpawn.")
+				Log.event("Setup", "Auto-tagged your SpawnLocation as HeistSpawn.")
 			else
 				warn("[MallHeist] No SpawnLocation found — insert one (it'll be auto-tagged).")
 			end
@@ -611,7 +612,7 @@ function Setup.Build()
 		Players.PlayerAdded:Connect(hookPlayer)
 	end
 
-	print("[MallHeist] Setup complete.")
+	Log.boot("Setup", "Setup complete.")
 end
 
 return Setup

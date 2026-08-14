@@ -29,6 +29,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Log = require(Shared:WaitForChild("Log"))
 local VoxelConfig = require(Shared:WaitForChild("VoxelConfig"))
 local Config = require(Shared:WaitForChild("Config")) -- for DEBUG_HITS
 
@@ -216,7 +217,7 @@ local function checkBudget(part, tier)
 			if not warnedCap[part] then
 				warnedCap[part] = true
 				if Config and Config.DEBUG_HITS then
-					print(("[MallLockdown] Voxel: '%s' hit its %d-carve limit."):format(
+					Log.verbose("Voxel", ("Voxel: '%s' hit its %d-carve limit."):format(
 						part.Name, VoxelConfig.SURFACE_HITS_PER_PART))
 				end
 			end
@@ -535,7 +536,7 @@ function VoxelService.Carve(part, worldPosition, tier, radiusOverride)
 		-- don't appear" bug lived in exactly this branch). Say which part
 		-- was refused so the next one is obvious immediately.
 		if Config.DEBUG_HITS then
-			print(("[MallLockdown] Voxel: '%s' is tier None — not carveable. " ..
+			Log.verbose("Voxel", ("Voxel: '%s' is tier None — not carveable. " ..
 				"Tag it 'VoxelSurface' if it should be."):format(part.Name))
 		end
 		return false
@@ -544,7 +545,7 @@ function VoxelService.Carve(part, worldPosition, tier, radiusOverride)
 	local allowed, reason = checkBudget(part, tier)
 	if not allowed then
 		if Config.DEBUG_HITS then
-			print(("[MallLockdown] Voxel: '%s' refused (%s)."):format(part.Name, tostring(reason)))
+			Log.verbose("Voxel", ("Voxel: '%s' refused (%s)."):format(part.Name, tostring(reason)))
 		end
 		return false
 	end
@@ -688,7 +689,7 @@ function VoxelService.RegisterWorld()
 		end
 	end
 
-	print(("[MallLockdown] Voxel: tagged %d parts as destructible."):format(total))
+	Log.boot("Voxel", ("Voxel: tagged %d parts as destructible."):format(total))
 	if total == 0 then
 		warn("[MallLockdown] Voxel: NOTHING was tagged — nothing will visibly break. " ..
 			"Your mall geometry probably doesn't match VoxelConfig.SURFACE_NAMES. " ..
@@ -722,7 +723,7 @@ end
 function VoxelService.Init()
 	if not VoxelConfig.ENABLED then
 		VoxelService.Reason = "disabled in VoxelConfig"
-		print("[MallLockdown] VoxelService disabled — using pre-fragmented chunks.")
+		Log.boot("Voxel", "VoxelService disabled — using pre-fragmented chunks.")
 		return
 	end
 
@@ -837,7 +838,7 @@ function VoxelService.Init()
 					entry[1], tostring(entry[2]), tostring(minimum), tostring(minimum)))
 			end
 		end
-		print(("[MallLockdown] Voxel settings: tag='%s' OnClient=%s OnServer=%s " ..
+		Log.boot("Voxel", ("Voxel settings: tag='%s' OnClient=%s OnServer=%s " ..
 			"DebrisDefaultBehavior=%s DebrisReset=%s"):format(
 			tostring(settings.Tag), tostring(settings.OnClient), tostring(settings.OnServer),
 			tostring(settings.DebrisDefaultBehavior), tostring(settings.DebrisReset)))
@@ -847,7 +848,7 @@ function VoxelService.Init()
 			"Settings.Tag = '" .. VoxelConfig.MODULE_TAG .. "'.")
 	end
 
-	print(("[MallLockdown] VoxelService ready (%s) — props FULL, structure SURFACE-only."):format(name))
+	Log.boot("Voxel", ("VoxelService ready (%s) — props FULL, structure SURFACE-only."):format(name))
 
 	-- Tag the existing world NOW. Without this only generated wing rooms
 	-- were ever registered, so the hub produced hitboxes and zero holes.
@@ -859,6 +860,9 @@ end
 
 -- Print exactly why destruction is or isn't working. Run from the
 -- Command Bar: require(game.ServerScriptService.Modules.VoxelService).Diagnose()
+-- Deliberately uses raw print(): this is a command YOU run from the
+-- Command Bar to inspect the voxel system. Gating it behind Log.Level
+-- would mean running the diagnostic and getting nothing back.
 function VoxelService.Diagnose()
 	print("===== VOXEL DIAGNOSTIC =====")
 	print(("  module found      : %s"):format(tostring(VoxelService.Available)))

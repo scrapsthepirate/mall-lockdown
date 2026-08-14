@@ -29,6 +29,7 @@ local Debris = game:GetService("Debris")
 local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Log = require(Shared:WaitForChild("Log"))
 local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local Gear = require(Shared:WaitForChild("Gear"))
@@ -317,7 +318,7 @@ local function detonate(model, body, owner, damageMult, radiusMult)
 	end
 
 	if Config.DEBUG_HITS then
-		print(("[MallLockdown] C4 detonated: %d prop(s) in radius"):format(hitCount))
+		Log.verbose("C4", ("C4 detonated: %d prop(s) in radius"):format(hitCount))
 	end
 end
 
@@ -419,7 +420,7 @@ local function onPlant(player, aimDirection)
 	end)
 
 	if Config.DEBUG_HITS then
-		print(("[MallLockdown] %s planted C4 on %s (%d left)"):format(
+		Log.verbose("C4", ("%s planted C4 on %s (%d left)"):format(
 			player.Name, result.Instance.Name, remaining[player]))
 	end
 end
@@ -469,7 +470,7 @@ function C4Service.Init()
 		planting[player] = nil
 	end)
 
-	print("[MallLockdown] C4Service ready (breaching charges)")
+	Log.boot("C4", "C4Service ready (breaching charges)")
 end
 
 return C4Service

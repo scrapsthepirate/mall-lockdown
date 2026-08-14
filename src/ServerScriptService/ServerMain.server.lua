@@ -10,6 +10,7 @@
 -- ============================================================
 
 local Modules = script.Parent:WaitForChild("Modules")
+local Log = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Log"))
 local PrototypeSetup = require(Modules:WaitForChild("PrototypeSetup"))
 local IntegrityService = require(Modules:WaitForChild("IntegrityService"))
 local VoxelService = require(Modules:WaitForChild("VoxelService"))
@@ -55,4 +56,4 @@ DailyRewardService.Init()  -- login streak (needs DataService + C4Service up)
 -- before monetization and the final exploit/ship pass.
 -- ────────────────────────────────────────────────────────────
 
-print("[MallHeist] Ready: loop + progression + persistent wing online.")
+Log.boot("Boot", "Ready: loop + progression + persistent wing online.")

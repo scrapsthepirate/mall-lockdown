@@ -28,6 +28,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CollectionService = game:GetService("CollectionService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Log = require(Shared:WaitForChild("Log"))
 local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local ToolTiers = require(Shared:WaitForChild("ToolTiers"))
@@ -200,7 +201,7 @@ function CombatServer.Init()
 							task.spawn(cb, result.Instance, result.Position, player)
 						end
 						if Config.DEBUG_HITS then
-							print(("[MallHeist] %s chipped %s"):format(player.Name, result.Instance.Name))
+							Log.verbose("Combat", ("%s chipped %s"):format(player.Name, result.Instance.Name))
 						end
 						-- Report the carve volume too, so you can see the
 						-- destruction region, not just the swing box.
@@ -212,7 +213,7 @@ function CombatServer.Init()
 				end
 			end
 			if Config.DEBUG_HITS then
-				print(("[MallHeist] %s swung: miss"):format(player.Name))
+				Log.verbose("Combat", ("%s swung: miss"):format(player.Name))
 			end
 			showHitbox("miss")
 			return
@@ -229,7 +230,7 @@ function CombatServer.Init()
 		normal = normal.Unit
 
 		if Config.DEBUG_HITS then
-			print(("[MallHeist] %s swung: HIT %s (%.1f studs)"):format(player.Name, bestWall.Name, bestDist))
+			Log.verbose("Combat", ("%s swung: HIT %s (%.1f studs)"):format(player.Name, bestWall.Name, bestDist))
 		end
 
 		-- Tool tier sets per-swing damage (step 5). Read from the

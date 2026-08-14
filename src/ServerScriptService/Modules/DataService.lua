@@ -40,6 +40,7 @@ local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Log = require(Shared:WaitForChild("Log"))
 local Config = require(Shared:WaitForChild("Config"))
 local Gear = require(Shared:WaitForChild("Gear"))
 
@@ -223,7 +224,7 @@ local function acquireWithRetry(player)
 		local data, reason = tryAcquire(player)
 		if data then
 			if attempt > 1 then
-				print(("[MallLockdown] Session lock acquired for %s on attempt %d."):format(player.Name, attempt))
+				Log.verbose("Data", ("Session lock acquired for %s on attempt %d."):format(player.Name, attempt))
 			end
 			return data
 		end
@@ -396,7 +397,7 @@ local function startRecovery(player)
 				current.Dirty = true
 				updateCashLeaderstat(player)
 				saveData(player, false)
-				print(("[MallLockdown] Recovered %s's saved profile — volatile progress merged (Cash $%d)."):format(
+				Log.event("Data", ("Recovered %s's saved profile — volatile progress merged (Cash $%d)."):format(
 					player.Name, merged.Cash))
 				return
 			end
@@ -901,7 +902,7 @@ function DataService.Init()
 		end
 	end)
 
-	print("[MallLockdown] DataService ready" .. (storeEnabled and "" or " (memory-only)"))
+	Log.boot("Data", "DataService ready" .. (storeEnabled and "" or " (memory-only)"))
 end
 
 return DataService

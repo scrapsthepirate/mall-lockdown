@@ -40,6 +40,8 @@
 -- ============================================================
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Log = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Log"))
 
 local IntegrityService = {}
 
@@ -375,7 +377,7 @@ function IntegrityService.Init()
 		removing[player] = nil
 	end)
 
-	print(("[MallLockdown] IntegrityService watching %d server-only remotes")
+	Log.boot("Integrity", ("IntegrityService watching %d server-only remotes")
 		:format(#SERVER_ONLY_REMOTES))
 end
 

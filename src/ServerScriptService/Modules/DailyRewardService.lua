@@ -17,6 +17,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Log = require(Shared:WaitForChild("Log"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local DailyRewards = require(Shared:WaitForChild("DailyRewards"))
 
@@ -90,7 +91,7 @@ local function onClaim(player)
 
 		Remotes.Get(Remotes.NOTICE):FireClient(player,
 			("%s CLAIMED  ·  %s"):format(contents.Label, table.concat(parts, "  ·  ")))
-		print(("[MallLockdown] %s claimed daily day %d"):format(player.Name, day))
+		Log.event("Daily", ("%s claimed daily day %d"):format(player.Name, day))
 		sendState(player)
 	end)
 
@@ -140,7 +141,7 @@ function DailyRewardService.Init()
 		end
 	end)
 
-	print("[MallLockdown] DailyRewardService ready")
+	Log.boot("Daily", "DailyRewardService ready")
 end
 
 return DailyRewardService

@@ -23,6 +23,7 @@ local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Log = require(Shared:WaitForChild("Log"))
 local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local LootTables = require(Shared:WaitForChild("LootTables"))
@@ -470,7 +471,7 @@ function LootService.Init()
 		-- pieces and just-released chunks cannot contaminate the floor read.
 		LootService.SpawnDrops(LootTables.Roll(lootId), position, model)
 	end)
-	print("[MallHeist] LootService ready (arc + ground magnet pickups)")
+	Log.boot("Loot", "LootService ready (arc + ground magnet pickups)")
 end
 
 return LootService

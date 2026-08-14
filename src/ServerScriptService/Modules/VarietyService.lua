@@ -27,6 +27,7 @@ local CollectionService = game:GetService("CollectionService")
 
 local Modules = script.Parent
 local PropModels = require(Modules:WaitForChild("PropModels"))
+local Log = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Log"))
 
 local VarietyService = {
 	-- read by LootService + HeistService every run:
@@ -141,7 +142,7 @@ function VarietyService.RerollMall()
 		end
 	end
 
-	print(("[MallHeist] Mall rerolled: %d slot props, modifier: %s"):format(
+	Log.verbose("Variety", ("Mall rerolled: %d slot props, modifier: %s"):format(
 		propCount, VarietyService.ModifierName or "plain night"))
 end
 
@@ -152,7 +153,7 @@ function VarietyService.Init()
 		end
 	end
 	VarietyService.RerollMall()
-	print("[MallHeist] VarietyService ready (prop slots + nightly modifiers)")
+	Log.boot("Variety", "VarietyService ready (prop slots + nightly modifiers)")
 end
 
 return VarietyService

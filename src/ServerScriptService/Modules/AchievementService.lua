@@ -13,6 +13,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Log = require(Shared:WaitForChild("Log"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local AchievementData = require(Shared:WaitForChild("Achievements"))
 
@@ -50,7 +51,7 @@ function AchievementService.Award(player, id)
 
 	local unlocked = publicDefinition(id)
 	AchievementService.SendSnapshot(player)
-	print(("[MallHeist] %s unlocked milestone: %s"):format(player.Name, unlocked.Title))
+	Log.event("Achievements", ("%s unlocked milestone: %s"):format(player.Name, unlocked.Title))
 	return unlocked
 end
 
@@ -106,7 +107,7 @@ function AchievementService.Init()
 		syncWhenLoaded(player)
 	end
 
-	print("[MallHeist] AchievementService ready (persistent milestones).")
+	Log.boot("Achievements", "AchievementService ready (persistent milestones).")
 end
 
 return AchievementService

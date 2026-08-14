@@ -29,6 +29,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Log = require(Shared:WaitForChild("Log"))
 local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local Monetization = require(Shared:WaitForChild("Monetization"))
@@ -311,7 +312,7 @@ local function processReceipt(receiptInfo)
 			return Enum.ProductPurchaseDecision.NotProcessedYet
 		end
 		DataService.RecordReceipt(player, receiptInfo.PurchaseId)
-		print(("[MallLockdown] %s purchased %s/%s"):format(player.Name, deal.Key, tier.Key))
+		Log.event("Shop", ("%s purchased %s/%s"):format(player.Name, deal.Key, tier.Key))
 		return Enum.ProductPurchaseDecision.PurchaseGranted
 	end
 
@@ -340,7 +341,7 @@ local function processReceipt(receiptInfo)
 	-- only ever cost us a duplicate grant, never the player's Robux.
 	DataService.RecordReceipt(player, receiptInfo.PurchaseId)
 
-	print(("[MallLockdown] %s purchased %s"):format(player.Name, product.Key))
+	Log.event("Shop", ("%s purchased %s"):format(player.Name, product.Key))
 	return Enum.ProductPurchaseDecision.PurchaseGranted
 end
 
@@ -481,7 +482,7 @@ function MonetizationService.Init()
 			"Create them on the Creator Dashboard and paste the IDs into " ..
 			"Shared/Monetization. The shop stays hidden until then.")
 	else
-		print("[MallLockdown] MonetizationService ready")
+		Log.boot("Shop", "MonetizationService ready")
 	end
 end
 

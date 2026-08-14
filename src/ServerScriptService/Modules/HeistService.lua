@@ -34,6 +34,7 @@ local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Log = require(Shared:WaitForChild("Log"))
 local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local Gear = require(Shared:WaitForChild("Gear"))
@@ -296,7 +297,7 @@ local function onExtracted(player)
 	resultRemote:FireClient(player, true, payout, nil, summary)
 	flagsRemote:FireClient(player, { FirstTimer = false }) -- wheels off, forever
 	teleportToSpawn(player)
-	print(("[MallLockdown] %s extracted: +$%d ($%d loot + $%d duffel + $%d stay + $%d contract)"):format(
+	Log.event("Heist", ("%s extracted: +$%d ($%d loot + $%d duffel + $%d stay + $%d contract)"):format(
 		player.Name, payout, amount, duffelBonus, stayBonus, contractBonus))
 
 	if noBagsRemaining() then
@@ -317,7 +318,7 @@ local function failPlayer(player, reason)
 	resultRemote:FireClient(player, false, amount, reason, summary)
 	teleportToSpawn(player)
 	if amount > 0 then
-		print(("[MallHeist] %s busted: lost $%d (%s)"):format(player.Name, amount, reason))
+		Log.event("Heist", ("%s busted: lost $%d (%s)"):format(player.Name, amount, reason))
 	end
 end
 
@@ -385,7 +386,7 @@ scheduleResetFn = function()
 		table.clear(extractProgress)
 		table.clear(lastSentProgress)
 		broadcastState(true)
-		print("[MallHeist] Run reset — mall rebuilt, alarm cleared. Go again.")
+		Log.event("Heist", "Run reset — mall rebuilt, alarm cleared. Go again.")
 	end)
 end
 
@@ -398,7 +399,7 @@ local function startLockdown()
 	setLockdownVisuals(true)
 	setMusicLockdown(true)
 	broadcastState(true)
-	print(("[MallHeist] LOCKDOWN — %.0fs to extract"):format(duration))
+	Log.event("Heist", ("LOCKDOWN — %.0fs to extract"):format(duration))
 end
 
 -- ---------------------------------------------------------
@@ -679,7 +680,7 @@ function HeistService.Init()
 	end)
 
 	ContractService.StartRun()
-	print("[MallLockdown] HeistService ready — smash, grab, contract, get out.")
+	Log.boot("Heist", "HeistService ready — smash, grab, contract, get out.")
 end
 
 return HeistService

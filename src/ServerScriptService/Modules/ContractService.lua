@@ -13,6 +13,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Log = require(Shared:WaitForChild("Log"))
 local Contracts = require(Shared:WaitForChild("Contracts"))
 
 local ContractService = {}
@@ -140,7 +141,7 @@ end
 function ContractService.Init()
 	Players.PlayerAdded:Connect(ContractService.StartForPlayer)
 	Players.PlayerRemoving:Connect(function(player) active[player] = nil end)
-	print("[MallLockdown] ContractService ready (one optional job per run).")
+	Log.boot("Contracts", "ContractService ready (one optional job per run).")
 end
 
 return ContractService

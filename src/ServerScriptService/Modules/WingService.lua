@@ -21,6 +21,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Log = require(Shared:WaitForChild("Log"))
 local Config = require(Shared:WaitForChild("Config"))
 
 local Modules = script.Parent
@@ -547,7 +548,7 @@ function WingService.ResetRun()
 	clearRooms()
 	if accessRequired and not accessOpen then
 		if heistService then heistService.RefreshState() end
-		print("[MallHeist] Endless annex locked — unlock EndlessWingGate to generate rooms.")
+		Log.event("Wing", "Endless annex locked — unlock EndlessWingGate to generate rooms.")
 		return
 	end
 	if not entrance or not entrance.Parent then
@@ -575,7 +576,7 @@ function WingService.ResetRun()
 	WingService.CurrentDepth = 1
 	WingService.CurrentLootMultiplier = 1
 	if heistService then heistService.RefreshState() end
-	print(("[MallHeist] Endless wing armed: persistent room 1 spawned (%s mode)."):format(
+	Log.boot("Wing", ("Endless wing armed: persistent room 1 spawned (%s mode)."):format(
 		useAuthoredTemplates and "authored template" or "gray-box fallback"))
 end
 
@@ -600,7 +601,7 @@ local function spawnNextRoom()
 	WingService.CurrentDepth = nextRoom.Depth
 	WingService.CurrentLootMultiplier = lootMultiplierForDepth(nextRoom.Depth)
 	if heistService then heistService.RefreshState() end
-	print(("[MallHeist] Wing extended: depth %d%s (loot x%.2f)"):format(
+	Log.verbose("Wing", ("Wing extended: depth %d%s (loot x%.2f)"):format(
 		nextRoom.Depth,
 		nextRoom.Setpiece and (" · " .. nextRoom.Setpiece.Name) or "",
 		WingService.CurrentLootMultiplier))
@@ -666,7 +667,7 @@ function WingService.Init()
 		end
 	end)
 
-	print("[MallHeist] WingService ready (persistent procedural room chain).")
+	Log.boot("Wing", "WingService ready (persistent procedural room chain).")
 end
 
 return WingService

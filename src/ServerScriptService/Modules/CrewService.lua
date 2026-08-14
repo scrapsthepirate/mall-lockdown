@@ -32,6 +32,7 @@ local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Log = require(Shared:WaitForChild("Log"))
 local Config = require(Shared:WaitForChild("Config"))
 local Gear = require(Shared:WaitForChild("Gear"))
 
@@ -1116,7 +1117,7 @@ end
 
 function CrewService.Init()
 	if not Config.CREW_ENABLED then
-		print("[MallLockdown] CrewService disabled (Config.CREW_ENABLED = false) — crew shelved.")
+		Log.boot("Crew", "CrewService disabled (Config.CREW_ENABLED = false) — crew shelved.")
 		return
 	end
 	heistService = require(Modules:WaitForChild("HeistService"))
@@ -1191,7 +1192,7 @@ function CrewService.Init()
 		end
 	end)
 
-	print("[MallLockdown] CrewService ready (hired NPC smashers)")
+	Log.boot("Crew", "CrewService ready (hired NPC smashers)")
 end
 
 return CrewService
