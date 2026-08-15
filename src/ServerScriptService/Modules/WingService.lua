@@ -450,6 +450,27 @@ local function buildRoom(depth, entryCF)
 		{ Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false })
 	exitZone:SetAttribute("WingDepth", depth)
 
+	-- Security camera, mounted high on the entry wall looking down the
+	-- room toward the exit — i.e. it watches the path you must take.
+	-- Skipped at CAMERA_MIN_DEPTH and below so the first room is never a
+	-- tutorial ambush, and rolled per-room so routes stay unpredictable.
+	if Config.CAMERA_ENABLED and depth >= Config.CAMERA_MIN_DEPTH
+		and rng:NextNumber() < Config.CAMERA_ROOM_CHANCE then
+		local okCam, cameraService = pcall(function()
+			return require(Modules:WaitForChild("CameraService"))
+		end)
+		if okCam and cameraService then
+			-- Offset to one side so the cone leaves a hugging lane along
+			-- the opposite wall. A dead-centre camera would make the
+			-- whole corridor uniformly hostile, which is not a decision.
+			local side = (rng:NextInteger(0, 1) == 0) and -1 or 1
+			local mountCF = roomCF
+				* CFrame.new(side * (width * 0.5 - 1.5), height - 2.5, length * 0.5 - 2)
+				* CFrame.Angles(0, side < 0 and -0.35 or 0.35, 0)
+			cameraService.Spawn(model, mountCF)
+		end
+	end
+
 	local boundsCF, boundsSize = model:GetBoundingBox()
 	local exitSign = makeExitPrompt(model, exitCF, depth)
 	return { Model = model, Depth = depth, EntryCF = entryCF, ExitCF = exitCF,

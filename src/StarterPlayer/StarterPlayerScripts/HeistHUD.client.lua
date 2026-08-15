@@ -715,14 +715,28 @@ local function commitBag(amount)
 	popIn.Completed:Once(function() popOut:Play() end)
 end
 
--- Weight readout on the BAG pill. Without this the player just feels
--- sluggish and blames the game; naming the cause turns a mystery
--- slowdown into a legible cost they chose to take on.
-local bagWeightLabel = UIStyle.label(bagPill, {
-	text = "", size = UDim2.new(1, -14, 0, 12), pos = UDim2.new(0, 7, 1, -13),
-	align = Enum.TextXAlignment.Right, bold = true, color = C.Warn, min = 8, max = 11,
+-- Weight readout. Without this the player just feels sluggish and blames
+-- the game; naming the cause turns a mystery slowdown into a legible
+-- cost they chose to take on.
+--
+-- POSITION: sits OUTSIDE the BAG pill, to its left. The first version
+-- was parented inside at the bottom edge, where it overlapped the cash
+-- value — two numbers stacked in a 32px pill is unreadable. Anchoring it
+-- to the pill's left edge means it still tracks the pill (including
+-- through the pop animation) but occupies empty screen instead.
+local bagWeightChip = UIStyle.pill(bagPill, {
+	name = "WeightChip", size = UDim2.new(0, 96, 0, 22),
+	pos = UDim2.new(0, -8, 0.5, 0), anchor = Vector2.new(1, 0.5),
+	bg = Color3.fromRGB(46, 34, 14), corner = 5,
+	stroke = C.Warn, strokeTransparency = 0.3,
 })
-bagWeightLabel.Visible = false
+bagWeightChip.Visible = false
+
+local bagWeightLabel = UIStyle.label(bagWeightChip, {
+	text = "", size = UDim2.new(1, -10, 1, 0), pos = UDim2.new(0, 5, 0, 0),
+	align = Enum.TextXAlignment.Center, bold = true, color = C.Warn, min = 9, max = 13,
+})
+local bagWeightStroke = bagWeightChip:FindFirstChildOfClass("UIStroke")
 
 Remotes.Get(Remotes.CARRIED).OnClientEvent:Connect(function(amount, weight)
 	amount = tonumber(amount) or 0
@@ -732,12 +746,17 @@ Remotes.Get(Remotes.CARRIED).OnClientEvent:Connect(function(amount, weight)
 	weight = tonumber(weight) or 1
 	local penalty = math.floor((1 - weight) * 100 + 0.5)
 	if penalty >= 5 then
-		bagWeightLabel.Visible = true
-		bagWeightLabel.Text = ("-%d%% SPEED"):format(penalty)
+		bagWeightChip.Visible = true
+		bagWeightLabel.Text = ("▼ %d%% SPEED"):format(penalty)
 		-- Amber while it's an annoyance, red once it's genuinely dangerous.
-		bagWeightLabel.TextColor3 = (penalty >= 30) and C.Bad or C.Warn
+		local heavy = penalty >= 30
+		local tint = heavy and C.Bad or C.Warn
+		bagWeightLabel.TextColor3 = tint
+		if bagWeightStroke then bagWeightStroke.Color = tint end
+		bagWeightChip.BackgroundColor3 = heavy
+			and Color3.fromRGB(52, 20, 18) or Color3.fromRGB(46, 34, 14)
 	else
-		bagWeightLabel.Visible = false
+		bagWeightChip.Visible = false
 	end
 	-- Anything that is NOT a gain lands immediately: bag emptied on
 	-- extract/bust, or a fresh sync on join.

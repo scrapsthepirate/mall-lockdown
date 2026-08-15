@@ -26,6 +26,7 @@ local WingService = require(Modules:WaitForChild("WingService"))
 local ProgressionService = require(Modules:WaitForChild("ProgressionService"))
 local CrewService = require(Modules:WaitForChild("CrewService"))
 local C4Service = require(Modules:WaitForChild("C4Service"))
+local CameraService = require(Modules:WaitForChild("CameraService"))
 local MonetizationService = require(Modules:WaitForChild("MonetizationService"))
 local DailyRewardService = require(Modules:WaitForChild("DailyRewardService"))
 
@@ -46,6 +47,7 @@ WingService.Init()        -- persistent generated rooms beyond EndlessWingEntran
 ProgressionService.Init()
 CrewService.Init()        -- hired NPC smashers (needs HeistService + DataService up)
 C4Service.Init()          -- breaching charges (needs HeistService + VoxelService up)
+CameraService.Init()      -- static cone detection (needs HeistService up for AddAlarm)
 MonetizationService.Init() -- passes + products (needs HeistService + C4Service up)
 DailyRewardService.Init()  -- login streak (needs DataService + C4Service up)
 

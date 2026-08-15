@@ -107,6 +107,47 @@ Config.LOCKDOWN_TIME = 90      -- seconds to extract once lockdown hits
 -- Every second you deliberately remain in lockdown is worth this much
 -- on a successful getaway. Risk/reward: busting pays none of it.
 Config.LOCKDOWN_STAY_BONUS_PER_SECOND = 8
+-- ── SECURITY CAMERAS ────────────────────────────────────────
+-- The antagonist. Static cones that build alarm while they can see you.
+--
+-- Cameras rather than guards on purpose: a camera has no pathfinding, so
+-- it cannot wedge on geometry the way the shelved Crew bots did. Worst
+-- case it fails to spot you, which is invisible — versus a stuck guard,
+-- which visibly ruins a run.
+--
+-- Deliberately NOT an instant fail. Being seen accelerates lockdown, it
+-- does not end the run. An unavoidable bust from an unseen camera in a
+-- procedurally generated room is pure frustration.
+Config.CAMERA_ENABLED = true
+
+-- How far the cone reaches. Wing rooms are 48 long, so 30 covers most
+-- of a room without making the whole thing a no-go zone.
+Config.CAMERA_RANGE = 30
+
+-- Cone width in RADIANS. ~1.05 = 60 degrees total.
+Config.CAMERA_FOV = 1.05
+
+-- Alarm per second while you're in view, BEFORE the Muffler multiplier.
+-- For scale: ALARM_PER_HIT is 0.2 and passive is 0.4/s, so standing in
+-- a beam is roughly like smashing continuously. Enough to punish a
+-- careless route, not enough to end a run on its own.
+Config.CAMERA_ALARM_PER_SECOND = 2.2
+
+-- Sweep. A static cone is a wall you learn once and route around
+-- forever; a moving one creates a rhythm you have to read.
+-- Arc is radians either side of the mount facing. 0 disables sweeping.
+Config.CAMERA_SWEEP_ARC = 0.8
+Config.CAMERA_SWEEP_SPEED = 0.55  -- radians/sec of the sine driver
+
+-- Detection tick. 10Hz is imperceptible to a player and costs a tenth
+-- of the raycasts of a per-frame check.
+Config.CAMERA_TICK = 0.1
+
+-- Chance a generated wing room mounts a camera, scaling with depth.
+-- Depth 1 stays clean so the first room is never a tutorial ambush.
+Config.CAMERA_ROOM_CHANCE = 0.55
+Config.CAMERA_MIN_DEPTH = 2
+
 -- ── BAG WEIGHT ──────────────────────────────────────────────
 -- THE decision the loop was missing.
 --

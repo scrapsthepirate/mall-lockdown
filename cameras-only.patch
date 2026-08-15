@@ -1,0 +1,505 @@
+From 4f52d334b35ac52de33a2fe87394cb4cd363011d Mon Sep 17 00:00:00 2001
+From: dev <dev@local>
+Date: Fri, 14 Aug 2026 19:12:15 +0000
+Subject: [PATCH] Weight chip moved out of the pill + security cameras
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+WEIGHT LABEL: was parented inside BagPill at the bottom edge, overlapping
+the cash value. Now a chip anchored to the pill's LEFT edge — still
+tracks the pill through its pop animation, but sits on empty screen.
+
+CAMERAS: the antagonist the game was missing. Static cones that build
+alarm while they can see you.
+- Cameras not guards: no pathfinding, so they cannot wedge the way the
+  shelved Crew bots did. Worst failure is invisible.
+- Visible beam + lens that turns red: a detection volume you cannot see
+  is a trap, not a mechanic.
+- Sweeping arc so it is a rhythm to read, not a wall to memorise.
+- Mounted off-centre, leaving a hugging lane along the far wall.
+- Muffler now damps camera detection too, giving it a second job.
+- 10Hz tick, cone test before raycast.
+- Never an instant fail: being seen accelerates lockdown, does not
+  end the run.
+
+Tuned: a cone crossing costs ~5 alarm (about 10 prop breaks), 20
+crossings to lockdown at base Muffler, 33 at max.
+---
+ src/ReplicatedStorage/Shared/Config.lua       |  41 +++
+ .../Modules/CameraService.lua                 | 294 ++++++++++++++++++
+ .../Modules/WingService.lua                   |  21 ++
+ src/ServerScriptService/ServerMain.server.lua |   2 +
+ .../StarterPlayerScripts/HeistHUD.client.lua  |  41 ++-
+ 5 files changed, 388 insertions(+), 11 deletions(-)
+ create mode 100644 src/ServerScriptService/Modules/CameraService.lua
+
+diff --git a/src/ReplicatedStorage/Shared/Config.lua b/src/ReplicatedStorage/Shared/Config.lua
+index 1938b62..ac9b8dc 100644
+--- a/src/ReplicatedStorage/Shared/Config.lua
++++ b/src/ReplicatedStorage/Shared/Config.lua
+@@ -107,6 +107,47 @@ Config.LOCKDOWN_TIME = 90      -- seconds to extract once lockdown hits
+ -- Every second you deliberately remain in lockdown is worth this much
+ -- on a successful getaway. Risk/reward: busting pays none of it.
+ Config.LOCKDOWN_STAY_BONUS_PER_SECOND = 8
++-- ── SECURITY CAMERAS ────────────────────────────────────────
++-- The antagonist. Static cones that build alarm while they can see you.
++--
++-- Cameras rather than guards on purpose: a camera has no pathfinding, so
++-- it cannot wedge on geometry the way the shelved Crew bots did. Worst
++-- case it fails to spot you, which is invisible — versus a stuck guard,
++-- which visibly ruins a run.
++--
++-- Deliberately NOT an instant fail. Being seen accelerates lockdown, it
++-- does not end the run. An unavoidable bust from an unseen camera in a
++-- procedurally generated room is pure frustration.
++Config.CAMERA_ENABLED = true
++
++-- How far the cone reaches. Wing rooms are 48 long, so 30 covers most
++-- of a room without making the whole thing a no-go zone.
++Config.CAMERA_RANGE = 30
++
++-- Cone width in RADIANS. ~1.05 = 60 degrees total.
++Config.CAMERA_FOV = 1.05
++
++-- Alarm per second while you're in view, BEFORE the Muffler multiplier.
++-- For scale: ALARM_PER_HIT is 0.2 and passive is 0.4/s, so standing in
++-- a beam is roughly like smashing continuously. Enough to punish a
++-- careless route, not enough to end a run on its own.
++Config.CAMERA_ALARM_PER_SECOND = 2.2
++
++-- Sweep. A static cone is a wall you learn once and route around
++-- forever; a moving one creates a rhythm you have to read.
++-- Arc is radians either side of the mount facing. 0 disables sweeping.
++Config.CAMERA_SWEEP_ARC = 0.8
++Config.CAMERA_SWEEP_SPEED = 0.55  -- radians/sec of the sine driver
++
++-- Detection tick. 10Hz is imperceptible to a player and costs a tenth
++-- of the raycasts of a per-frame check.
++Config.CAMERA_TICK = 0.1
++
++-- Chance a generated wing room mounts a camera, scaling with depth.
++-- Depth 1 stays clean so the first room is never a tutorial ambush.
++Config.CAMERA_ROOM_CHANCE = 0.55
++Config.CAMERA_MIN_DEPTH = 2
++
+ -- ── BAG WEIGHT ──────────────────────────────────────────────
+ -- THE decision the loop was missing.
+ --
+diff --git a/src/ServerScriptService/Modules/CameraService.lua b/src/ServerScriptService/Modules/CameraService.lua
+new file mode 100644
+index 0000000..76567be
+--- /dev/null
++++ b/src/ServerScriptService/Modules/CameraService.lua
+@@ -0,0 +1,294 @@
++-- ============================================================
++-- MALL LOCKDOWN · Security cameras
++-- CLASS: ModuleScript
++-- PARENT: ServerScriptService > Modules
++-- NAME:  CameraService
++--
++-- The antagonist the game was missing.
++--
++-- ── THE PROBLEM THIS SOLVES ──
++-- Before this, nothing in the mall opposed the player. Lockdown set a
++-- phase, tinted the screen and started a clock — but nothing could see
++-- you, chase you, or catch you. "Get caught" wasn't an event; you could
++-- only run out of time. So the optimal play was always to smash
++-- everything as fast as possible, and the alarm meter — which LOOKS like
++-- a stealth-vs-greed dial — had no gameplay attached to it.
++--
++-- ── WHY CAMERAS AND NOT GUARDS ──
++-- Crew bots were shelved because NPC pathfinding through procedurally
++-- chained rooms full of debris was not shippable. Guards are the same
++-- problem with higher stakes: a guard that wedges on a doorway is worse
++-- than no guard at all.
++--
++-- A camera is STATIC. It has a position, a facing, a cone, and a
++-- raycast. No navigation, no stuck detection, no recovery logic. It
++-- cannot break in a way that ruins a run — worst case it fails to spot
++-- you, which is invisible.
++--
++-- ── WHAT IT DOES TO THE LOOP ──
++-- Standing in a cone builds alarm continuously. That means:
++--   * ROUTE matters. Hugging a wall is now different from sprinting
++--     down the middle of a corridor.
++--   * The Muffler upgrade finally has a second job — it damps camera
++--     detection exactly like it damps smashing noise.
++--   * There is a reason to be careful, which is the thing the alarm
++--     meter always implied but never had.
++--
++-- Deliberately NOT instant-fail. Getting spotted accelerates lockdown;
++-- it does not end your run. An instant bust from an unseen camera in a
++-- procedurally generated room would be pure frustration.
++-- ============================================================
++
++local Players = game:GetService("Players")
++local RunService = game:GetService("RunService")
++local CollectionService = game:GetService("CollectionService")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Shared = ReplicatedStorage:WaitForChild("Shared")
++local Config = require(Shared:WaitForChild("Config"))
++local Remotes = require(Shared:WaitForChild("Remotes"))
++local Log = require(Shared:WaitForChild("Log"))
++
++local Modules = script.Parent
++local DataService = require(Modules:WaitForChild("DataService"))
++
++local CameraService = {}
++
++local TAG = "SecurityCamera"
++
++-- Late-bound: HeistService owns the alarm and requires half the
++-- codebase, so a top-level require here risks a cycle.
++local heistService = nil
++local function getHeist()
++	if heistService then return heistService end
++	local ok, result = pcall(function()
++		return require(Modules:WaitForChild("HeistService"))
++	end)
++	if ok then heistService = result end
++	return heistService
++end
++
++-- [camera] = { Lens, Light, Base, SweepPhase, SeenBy = {player=true} }
++local cameras = {}
++local lastTick = 0
++
++-- ---------------------------------------------------------
++-- Building
++-- ---------------------------------------------------------
++local function makePart(parent, name, size, cf, color, material)
++	local part = Instance.new("Part")
++	part.Name = name
++	part.Size = size
++	part.CFrame = cf
++	part.Color = color
++	part.Material = material
++	part.Anchored = true
++	part.CanCollide = false
++	part.CanQuery = false
++	part.CanTouch = false
++	part.TopSurface = Enum.SurfaceType.Smooth
++	part.BottomSurface = Enum.SurfaceType.Smooth
++	part.Parent = parent
++	return part
++end
++
++-- Mounts a camera. `cf` should sit at ceiling height with LookVector
++-- pointing the way it watches.
++function CameraService.Spawn(parent, cf)
++	if not Config.CAMERA_ENABLED then return nil end
++
++	local model = Instance.new("Model")
++	model.Name = "SecurityCamera"
++
++	-- Wall bracket
++	makePart(model, "Mount", Vector3.new(0.4, 0.4, 0.9), cf * CFrame.new(0, 0, 0.45),
++		Color3.fromRGB(60, 62, 70), Enum.Material.Metal)
++
++	-- Body. This is the part that rotates as it sweeps.
++	local body = makePart(model, "Body", Vector3.new(1.1, 0.9, 1.6), cf,
++		Color3.fromRGB(38, 40, 48), Enum.Material.Metal)
++	model.PrimaryPart = body
++
++	-- Lens: the read. Green = idle, red = it has you.
++	local lens = makePart(model, "Lens", Vector3.new(0.45, 0.45, 0.2),
++		cf * CFrame.new(0, 0, -0.8), Color3.fromRGB(90, 255, 130), Enum.Material.Neon)
++
++	-- A visible beam so the cone is READABLE. A detection volume the
++	-- player cannot see is just an unfair trap.
++	local beam = makePart(model, "Beam",
++		Vector3.new(0.25, 0.25, Config.CAMERA_RANGE),
++		cf * CFrame.new(0, 0, -Config.CAMERA_RANGE * 0.5),
++		Color3.fromRGB(90, 255, 130), Enum.Material.Neon)
++	beam.Transparency = 0.82
++
++	local light = Instance.new("SpotLight")
++	light.Face = Enum.NormalId.Front
++	light.Range = Config.CAMERA_RANGE
++	light.Angle = Config.CAMERA_FOV
++	light.Brightness = 1.2
++	light.Color = Color3.fromRGB(120, 255, 150)
++	light.Parent = lens
++
++	model.Parent = parent
++	CollectionService:AddTag(model, TAG)
++
++	cameras[model] = {
++		Body = body,
++		Lens = lens,
++		Beam = beam,
++		Light = light,
++		BaseCF = cf,
++		-- Random phase so a corridor of cameras doesn't sweep in unison,
++		-- which would create a single safe window instead of a rhythm to
++		-- read.
++		Phase = math.random() * math.pi * 2,
++		Alerted = {},
++	}
++	return model
++end
++
++local function forget(model)
++	cameras[model] = nil
++end
++
++-- ---------------------------------------------------------
++-- Detection
++-- ---------------------------------------------------------
++local function canSee(state, root)
++	local origin = state.Lens.Position
++	local delta = root.Position - origin
++	local distance = delta.Magnitude
++	if distance > Config.CAMERA_RANGE then return false end
++
++	-- Cone test before the raycast: dot product is nearly free, a
++	-- raycast is not, and most players most frames are out of the cone.
++	local facing = state.Body.CFrame.LookVector
++	local cosAngle = facing:Dot(delta.Unit)
++	if cosAngle < math.cos(Config.CAMERA_FOV * 0.5) then return false end
++
++	-- Line of sight. Walls, shutters and props all block — which is what
++	-- makes hugging cover meaningful.
++	local params = RaycastParams.new()
++	params.FilterType = Enum.RaycastFilterType.Exclude
++	params.FilterDescendantsInstances = {
++		root.Parent,                       -- the player's own character
++		workspace:FindFirstChild("Entities") or root,
++	}
++	local hit = workspace:Raycast(origin, delta, params)
++	return hit == nil
++end
++
++-- ---------------------------------------------------------
++-- Tick
++-- ---------------------------------------------------------
++local function step(dt)
++	local heist = getHeist()
++	if not heist then return end
++
++	-- Cameras only matter during the CALM phase. Once lockdown starts
++	-- the alarm is already full and being spotted means nothing — at
++	-- that point the run is a footrace, not a stealth problem.
++	local calm = heist.GetPhase and heist.GetPhase() == "Calm"
++
++	local players = Players:GetPlayers()
++	local now = os.clock()
++
++	for model, state in pairs(cameras) do
++		if not model.Parent then
++			forget(model)
++		else
++			-- Sweep. Purely cosmetic in that it changes WHERE the cone
++			-- points, which is the whole gameplay: a camera that never
++			-- moves is a wall you learn once and ignore forever.
++			if Config.CAMERA_SWEEP_ARC > 0 then
++				local angle = math.sin(now * Config.CAMERA_SWEEP_SPEED + state.Phase)
++					* Config.CAMERA_SWEEP_ARC
++				local swept = state.BaseCF * CFrame.Angles(0, angle, 0)
++				state.Body.CFrame = swept
++				state.Lens.CFrame = swept * CFrame.new(0, 0, -0.8)
++				state.Beam.CFrame = swept * CFrame.new(0, 0, -Config.CAMERA_RANGE * 0.5)
++			end
++
++			local spottedAnyone = false
++			for _, player in ipairs(players) do
++				local character = player.Character
++				local root = character and character:FindFirstChild("HumanoidRootPart")
++				local humanoid = character and character:FindFirstChildOfClass("Humanoid")
++				if root and humanoid and humanoid.Health > 0 and calm then
++					if canSee(state, root) then
++						spottedAnyone = true
++						-- Alarm scales with dt so it's framerate-independent.
++						-- Muffler is applied downstream by AddAlarm, so a
++						-- kitted player is genuinely stealthier.
++						heist.AddAlarm(Config.CAMERA_ALARM_PER_SECOND * dt, player)
++
++						if not state.Alerted[player] then
++							state.Alerted[player] = true
++							Remotes.Get(Remotes.NOTICE):FireClient(player, "SPOTTED")
++							Log.verbose("Camera", "%s spotted by %s", player.Name, model.Name)
++						end
++					else
++						state.Alerted[player] = nil
++					end
++				else
++					state.Alerted[player] = nil
++				end
++			end
++
++			-- Lens colour is the feedback loop. Red means "you are
++			-- actively being watched right now."
++			local tint = spottedAnyone and Color3.fromRGB(255, 70, 60)
++				or Color3.fromRGB(90, 255, 130)
++			state.Lens.Color = tint
++			state.Beam.Color = tint
++			state.Light.Color = tint
++			state.Beam.Transparency = spottedAnyone and 0.62 or 0.82
++		end
++	end
++end
++
++-- ---------------------------------------------------------
++-- Init
++-- ---------------------------------------------------------
++function CameraService.Init()
++	if not Config.CAMERA_ENABLED then
++		Log.boot("Camera", "CameraService disabled (Config.CAMERA_ENABLED = false)")
++		return
++	end
++
++	-- Adopt any cameras placed by hand in Studio.
++	for _, model in ipairs(CollectionService:GetTagged(TAG)) do
++		if not cameras[model] and model.PrimaryPart then
++			cameras[model] = {
++				Body = model.PrimaryPart,
++				Lens = model:FindFirstChild("Lens") or model.PrimaryPart,
++				Beam = model:FindFirstChild("Beam") or model.PrimaryPart,
++				Light = model:FindFirstChildWhichIsA("SpotLight", true),
++				BaseCF = model.PrimaryPart.CFrame,
++				Phase = math.random() * math.pi * 2,
++				Alerted = {},
++			}
++		end
++	end
++	CollectionService:GetInstanceRemovedSignal(TAG):Connect(forget)
++
++	Players.PlayerRemoving:Connect(function(player)
++		for _, state in pairs(cameras) do
++			state.Alerted[player] = nil
++		end
++	end)
++
++	-- Throttled: detection at 10Hz is indistinguishable from per-frame
++	-- to a player, and costs a fraction of the raycasts.
++	RunService.Heartbeat:Connect(function()
++		local now = os.clock()
++		local dt = now - lastTick
++		if dt < Config.CAMERA_TICK then return end
++		lastTick = now
++		step(dt)
++	end)
++
++	Log.boot("Camera", "CameraService ready (static cone detection)")
++end
++
++return CameraService
+diff --git a/src/ServerScriptService/Modules/WingService.lua b/src/ServerScriptService/Modules/WingService.lua
+index c75fa3e..f2a96d3 100644
+--- a/src/ServerScriptService/Modules/WingService.lua
++++ b/src/ServerScriptService/Modules/WingService.lua
+@@ -450,6 +450,27 @@ local function buildRoom(depth, entryCF)
+ 		{ Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false })
+ 	exitZone:SetAttribute("WingDepth", depth)
+ 
++	-- Security camera, mounted high on the entry wall looking down the
++	-- room toward the exit — i.e. it watches the path you must take.
++	-- Skipped at CAMERA_MIN_DEPTH and below so the first room is never a
++	-- tutorial ambush, and rolled per-room so routes stay unpredictable.
++	if Config.CAMERA_ENABLED and depth >= Config.CAMERA_MIN_DEPTH
++		and rng:NextNumber() < Config.CAMERA_ROOM_CHANCE then
++		local okCam, cameraService = pcall(function()
++			return require(Modules:WaitForChild("CameraService"))
++		end)
++		if okCam and cameraService then
++			-- Offset to one side so the cone leaves a hugging lane along
++			-- the opposite wall. A dead-centre camera would make the
++			-- whole corridor uniformly hostile, which is not a decision.
++			local side = (rng:NextInteger(0, 1) == 0) and -1 or 1
++			local mountCF = roomCF
++				* CFrame.new(side * (width * 0.5 - 1.5), height - 2.5, length * 0.5 - 2)
++				* CFrame.Angles(0, side < 0 and -0.35 or 0.35, 0)
++			cameraService.Spawn(model, mountCF)
++		end
++	end
++
+ 	local boundsCF, boundsSize = model:GetBoundingBox()
+ 	local exitSign = makeExitPrompt(model, exitCF, depth)
+ 	return { Model = model, Depth = depth, EntryCF = entryCF, ExitCF = exitCF,
+diff --git a/src/ServerScriptService/ServerMain.server.lua b/src/ServerScriptService/ServerMain.server.lua
+index 4c87d58..1eb79a5 100644
+--- a/src/ServerScriptService/ServerMain.server.lua
++++ b/src/ServerScriptService/ServerMain.server.lua
+@@ -26,6 +26,7 @@ local WingService = require(Modules:WaitForChild("WingService"))
+ local ProgressionService = require(Modules:WaitForChild("ProgressionService"))
+ local CrewService = require(Modules:WaitForChild("CrewService"))
+ local C4Service = require(Modules:WaitForChild("C4Service"))
++local CameraService = require(Modules:WaitForChild("CameraService"))
+ local MonetizationService = require(Modules:WaitForChild("MonetizationService"))
+ local DailyRewardService = require(Modules:WaitForChild("DailyRewardService"))
+ 
+@@ -46,6 +47,7 @@ WingService.Init()        -- persistent generated rooms beyond EndlessWingEntran
+ ProgressionService.Init()
+ CrewService.Init()        -- hired NPC smashers (needs HeistService + DataService up)
+ C4Service.Init()          -- breaching charges (needs HeistService + VoxelService up)
++CameraService.Init()      -- static cone detection (needs HeistService up for AddAlarm)
+ MonetizationService.Init() -- passes + products (needs HeistService + C4Service up)
+ DailyRewardService.Init()  -- login streak (needs DataService + C4Service up)
+ 
+diff --git a/src/StarterPlayer/StarterPlayerScripts/HeistHUD.client.lua b/src/StarterPlayer/StarterPlayerScripts/HeistHUD.client.lua
+index 3f85464..e20e836 100644
+--- a/src/StarterPlayer/StarterPlayerScripts/HeistHUD.client.lua
++++ b/src/StarterPlayer/StarterPlayerScripts/HeistHUD.client.lua
+@@ -715,14 +715,28 @@ local function commitBag(amount)
+ 	popIn.Completed:Once(function() popOut:Play() end)
+ end
+ 
+--- Weight readout on the BAG pill. Without this the player just feels
+--- sluggish and blames the game; naming the cause turns a mystery
+--- slowdown into a legible cost they chose to take on.
+-local bagWeightLabel = UIStyle.label(bagPill, {
+-	text = "", size = UDim2.new(1, -14, 0, 12), pos = UDim2.new(0, 7, 1, -13),
+-	align = Enum.TextXAlignment.Right, bold = true, color = C.Warn, min = 8, max = 11,
++-- Weight readout. Without this the player just feels sluggish and blames
++-- the game; naming the cause turns a mystery slowdown into a legible
++-- cost they chose to take on.
++--
++-- POSITION: sits OUTSIDE the BAG pill, to its left. The first version
++-- was parented inside at the bottom edge, where it overlapped the cash
++-- value — two numbers stacked in a 32px pill is unreadable. Anchoring it
++-- to the pill's left edge means it still tracks the pill (including
++-- through the pop animation) but occupies empty screen instead.
++local bagWeightChip = UIStyle.pill(bagPill, {
++	name = "WeightChip", size = UDim2.new(0, 96, 0, 22),
++	pos = UDim2.new(0, -8, 0.5, 0), anchor = Vector2.new(1, 0.5),
++	bg = Color3.fromRGB(46, 34, 14), corner = 5,
++	stroke = C.Warn, strokeTransparency = 0.3,
++})
++bagWeightChip.Visible = false
++
++local bagWeightLabel = UIStyle.label(bagWeightChip, {
++	text = "", size = UDim2.new(1, -10, 1, 0), pos = UDim2.new(0, 5, 0, 0),
++	align = Enum.TextXAlignment.Center, bold = true, color = C.Warn, min = 9, max = 13,
+ })
+-bagWeightLabel.Visible = false
++local bagWeightStroke = bagWeightChip:FindFirstChildOfClass("UIStroke")
+ 
+ Remotes.Get(Remotes.CARRIED).OnClientEvent:Connect(function(amount, weight)
+ 	amount = tonumber(amount) or 0
+@@ -732,12 +746,17 @@ Remotes.Get(Remotes.CARRIED).OnClientEvent:Connect(function(amount, weight)
+ 	weight = tonumber(weight) or 1
+ 	local penalty = math.floor((1 - weight) * 100 + 0.5)
+ 	if penalty >= 5 then
+-		bagWeightLabel.Visible = true
+-		bagWeightLabel.Text = ("-%d%% SPEED"):format(penalty)
++		bagWeightChip.Visible = true
++		bagWeightLabel.Text = ("▼ %d%% SPEED"):format(penalty)
+ 		-- Amber while it's an annoyance, red once it's genuinely dangerous.
+-		bagWeightLabel.TextColor3 = (penalty >= 30) and C.Bad or C.Warn
++		local heavy = penalty >= 30
++		local tint = heavy and C.Bad or C.Warn
++		bagWeightLabel.TextColor3 = tint
++		if bagWeightStroke then bagWeightStroke.Color = tint end
++		bagWeightChip.BackgroundColor3 = heavy
++			and Color3.fromRGB(52, 20, 18) or Color3.fromRGB(46, 34, 14)
+ 	else
+-		bagWeightLabel.Visible = false
++		bagWeightChip.Visible = false
+ 	end
+ 	-- Anything that is NOT a gain lands immediately: bag emptied on
+ 	-- extract/bust, or a fresh sync on join.
+-- 
+2.47.3
+
