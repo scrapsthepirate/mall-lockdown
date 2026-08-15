@@ -241,7 +241,10 @@ local function step(dt)
 				or Color3.fromRGB(90, 255, 130)
 			state.Lens.Color = tint
 			state.Beam.Color = tint
-			state.Light.Color = tint
+			-- Light is optional: a hand-placed Studio camera adopted in
+			-- Init may have no SpotLight at all, and indexing nil here
+			-- would throw every tick and silently kill the whole loop.
+			if state.Light then state.Light.Color = tint end
 			state.Beam.Transparency = spottedAnyone and 0.62 or 0.82
 		end
 	end
@@ -289,6 +292,53 @@ function CameraService.Init()
 	end)
 
 	Log.boot("Camera", "CameraService ready (static cone detection)")
+end
+
+-- ---------------------------------------------------------
+-- Diagnostics
+-- ---------------------------------------------------------
+-- Command Bar tool. Deliberately raw print() like VoxelService.Diagnose
+-- so it works with Log.Level = SILENT, which is the ship setting — you
+-- should never have to edit config just to answer "is it on?".
+--
+--   require(game.ServerScriptService.Modules.CameraService).Diagnose()
+--
+function CameraService.Diagnose()
+	print("---- CameraService ----")
+	print(("  CAMERA_ENABLED     : %s"):format(tostring(Config.CAMERA_ENABLED)))
+	print(("  CAMERA_MIN_DEPTH   : %s"):format(tostring(Config.CAMERA_MIN_DEPTH)))
+	print(("  CAMERA_ROOM_CHANCE : %s"):format(tostring(Config.CAMERA_ROOM_CHANCE)))
+	print(("  CAMERA_RANGE       : %s"):format(tostring(Config.CAMERA_RANGE)))
+
+	local tracked = 0
+	for _ in pairs(cameras) do tracked += 1 end
+	local tagged = #CollectionService:GetTagged(TAG)
+	print(("  tracked in memory  : %d"):format(tracked))
+	print(("  tagged in Workspace: %d"):format(tagged))
+
+	if tagged == 0 then
+		print("  >> No cameras exist. They spawn per wing room, so:")
+		print(("     - you must be at wing depth >= %d"):format(Config.CAMERA_MIN_DEPTH))
+		print(("     - each qualifying room rolls a %d%% chance"):format(
+			math.floor(Config.CAMERA_ROOM_CHANCE * 100)))
+		print("     Walk 3-4 rooms deep, then run this again.")
+	else
+		for model, state in pairs(cameras) do
+			local where = model.Parent and model.Parent:GetFullName() or "<orphaned>"
+			print(("     %s @ %s  pos=%s"):format(
+				model.Name, where, tostring(state.Body.Position)))
+		end
+	end
+
+	local heist = getHeist()
+	if not heist then
+		print("  >> HeistService NOT reachable — cameras cannot add alarm.")
+	else
+		local phase = heist.GetPhase and heist.GetPhase() or "?"
+		print(("  heist phase        : %s%s"):format(phase,
+			phase == "Calm" and "" or "   (cameras only fire during Calm)"))
+	end
+	print("-----------------------")
 end
 
 return CameraService

@@ -1,0 +1,157 @@
+From 215430bb39e7e657d7aa7f61836f263ef44e9931 Mon Sep 17 00:00:00 2001
+From: dev <dev@local>
+Date: Sat, 15 Aug 2026 01:52:37 +0000
+Subject: [PATCH] Cameras: spawn in authored rooms + Diagnose()
+
+The camera spawn block only existed in buildRoom(), the gray-box
+fallback. Any project with ServerStorage.WingRoomTemplates routes
+through buildAuthoredRoom() instead, so cameras never spawned.
+
+- buildAuthoredRoom now spawns cameras too, honouring an optional
+  CameraMount BasePart in the template, otherwise deriving a mount
+  from the room's real bounding box (authored rooms are any size, so
+  Config.WING_ROOM_* is the wrong source).
+- CameraService.Diagnose() prints state with raw print() so it works
+  at the ship setting Log.Level = SILENT.
+- Fixed a nil index: hand-placed Studio cameras adopted in Init may
+  have no SpotLight, and state.Light.Color would throw every tick,
+  killing the whole detection loop.
+---
+ .../Modules/CameraService.lua                 | 52 ++++++++++++++++++-
+ .../Modules/WingService.lua                   | 52 +++++++++++++++++++
+ 2 files changed, 103 insertions(+), 1 deletion(-)
+
+diff --git a/src/ServerScriptService/Modules/CameraService.lua b/src/ServerScriptService/Modules/CameraService.lua
+index 76567be..af68616 100644
+--- a/src/ServerScriptService/Modules/CameraService.lua
++++ b/src/ServerScriptService/Modules/CameraService.lua
+@@ -241,7 +241,10 @@ local function step(dt)
+ 				or Color3.fromRGB(90, 255, 130)
+ 			state.Lens.Color = tint
+ 			state.Beam.Color = tint
+-			state.Light.Color = tint
++			-- Light is optional: a hand-placed Studio camera adopted in
++			-- Init may have no SpotLight at all, and indexing nil here
++			-- would throw every tick and silently kill the whole loop.
++			if state.Light then state.Light.Color = tint end
+ 			state.Beam.Transparency = spottedAnyone and 0.62 or 0.82
+ 		end
+ 	end
+@@ -291,4 +294,51 @@ function CameraService.Init()
+ 	Log.boot("Camera", "CameraService ready (static cone detection)")
+ end
+ 
++-- ---------------------------------------------------------
++-- Diagnostics
++-- ---------------------------------------------------------
++-- Command Bar tool. Deliberately raw print() like VoxelService.Diagnose
++-- so it works with Log.Level = SILENT, which is the ship setting — you
++-- should never have to edit config just to answer "is it on?".
++--
++--   require(game.ServerScriptService.Modules.CameraService).Diagnose()
++--
++function CameraService.Diagnose()
++	print("---- CameraService ----")
++	print(("  CAMERA_ENABLED     : %s"):format(tostring(Config.CAMERA_ENABLED)))
++	print(("  CAMERA_MIN_DEPTH   : %s"):format(tostring(Config.CAMERA_MIN_DEPTH)))
++	print(("  CAMERA_ROOM_CHANCE : %s"):format(tostring(Config.CAMERA_ROOM_CHANCE)))
++	print(("  CAMERA_RANGE       : %s"):format(tostring(Config.CAMERA_RANGE)))
++
++	local tracked = 0
++	for _ in pairs(cameras) do tracked += 1 end
++	local tagged = #CollectionService:GetTagged(TAG)
++	print(("  tracked in memory  : %d"):format(tracked))
++	print(("  tagged in Workspace: %d"):format(tagged))
++
++	if tagged == 0 then
++		print("  >> No cameras exist. They spawn per wing room, so:")
++		print(("     - you must be at wing depth >= %d"):format(Config.CAMERA_MIN_DEPTH))
++		print(("     - each qualifying room rolls a %d%% chance"):format(
++			math.floor(Config.CAMERA_ROOM_CHANCE * 100)))
++		print("     Walk 3-4 rooms deep, then run this again.")
++	else
++		for model, state in pairs(cameras) do
++			local where = model.Parent and model.Parent:GetFullName() or "<orphaned>"
++			print(("     %s @ %s  pos=%s"):format(
++				model.Name, where, tostring(state.Body.Position)))
++		end
++	end
++
++	local heist = getHeist()
++	if not heist then
++		print("  >> HeistService NOT reachable — cameras cannot add alarm.")
++	else
++		local phase = heist.GetPhase and heist.GetPhase() or "?"
++		print(("  heist phase        : %s%s"):format(phase,
++			phase == "Calm" and "" or "   (cameras only fire during Calm)"))
++	end
++	print("-----------------------")
++end
++
+ return CameraService
+diff --git a/src/ServerScriptService/Modules/WingService.lua b/src/ServerScriptService/Modules/WingService.lua
+index f2a96d3..a62a182 100644
+--- a/src/ServerScriptService/Modules/WingService.lua
++++ b/src/ServerScriptService/Modules/WingService.lua
+@@ -351,6 +351,58 @@ local function buildAuthoredRoom(depth, entryCF)
+ 
+ 	makeExitStrip(clone, exit.CFrame, depth)
+ 	local boundsCF, boundsSize = clone:GetBoundingBox()
++
++	-- Security camera. This block MUST live here as well as in the
++	-- gray-box buildRoom: authored templates are the real path once a
++	-- creator adds WingRoomTemplates, and a camera that only spawns in
++	-- the fallback is a camera nobody ever sees.
++	--
++	-- Two placement modes:
++	--   1. Authored — a BasePart named CameraMount in the template.
++	--      The builder chose the spot and the facing; we honour it.
++	--   2. Derived — no marker, so mount high on the entry wall off to
++	--      one side, aimed at the exit. Uses the room's real bounding
++	--      box rather than Config.WING_ROOM_* because an authored room
++	--      can be any size.
++	if Config.CAMERA_ENABLED and depth >= Config.CAMERA_MIN_DEPTH
++		and rng:NextNumber() < Config.CAMERA_ROOM_CHANCE then
++		local okCam, cameraService = pcall(function()
++			return require(Modules:WaitForChild("CameraService"))
++		end)
++		if okCam and cameraService then
++			local mountCF
++			local marker = clone:FindFirstChild("CameraMount", true)
++			if marker and marker:IsA("BasePart") then
++				mountCF = marker.CFrame
++				marker.Transparency = 1
++				marker.CanCollide = false
++				marker.CanQuery = false
++				marker.CanTouch = false
++			else
++				-- Derive from bounds. Look from the entry end toward the
++				-- exit end so the cone covers the route you must walk.
++				local halfX = boundsSize.X * 0.5
++				local halfY = boundsSize.Y * 0.5
++				local side = (rng:NextInteger(0, 1) == 0) and -1 or 1
++				local lookFrom = entry.CFrame.Position
++					+ Vector3.new(0, math.max(boundsSize.Y - 4, 4), 0)
++				-- Nudge toward a side wall so one lane stays huggable.
++				local rightVec = (exit.CFrame.Position - entry.CFrame.Position).Unit
++					:Cross(Vector3.new(0, 1, 0))
++				if rightVec.Magnitude > 0.01 then
++					lookFrom = lookFrom + rightVec.Unit * (side * math.max(halfX - 2, 0))
++				end
++				local lookAt = exit.CFrame.Position + Vector3.new(0, math.min(halfY, 5), 0)
++				if (lookAt - lookFrom).Magnitude > 0.5 then
++					mountCF = CFrame.lookAt(lookFrom, lookAt)
++				end
++			end
++			if mountCF then
++				cameraService.Spawn(clone, mountCF)
++			end
++		end
++	end
++
+ 	local exitSign = makeExitPrompt(clone, exit.CFrame, depth)
+ 	return { Model = clone, Depth = depth, EntryCF = entry.CFrame, ExitCF = exit.CFrame,
+ 		ExitWidth = math.max(exit.Size.X, 24), BoundsCF = boundsCF, BoundsSize = boundsSize,
+-- 
+2.47.3
+

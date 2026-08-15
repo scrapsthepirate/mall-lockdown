@@ -351,6 +351,58 @@ local function buildAuthoredRoom(depth, entryCF)
 
 	makeExitStrip(clone, exit.CFrame, depth)
 	local boundsCF, boundsSize = clone:GetBoundingBox()
+
+	-- Security camera. This block MUST live here as well as in the
+	-- gray-box buildRoom: authored templates are the real path once a
+	-- creator adds WingRoomTemplates, and a camera that only spawns in
+	-- the fallback is a camera nobody ever sees.
+	--
+	-- Two placement modes:
+	--   1. Authored — a BasePart named CameraMount in the template.
+	--      The builder chose the spot and the facing; we honour it.
+	--   2. Derived — no marker, so mount high on the entry wall off to
+	--      one side, aimed at the exit. Uses the room's real bounding
+	--      box rather than Config.WING_ROOM_* because an authored room
+	--      can be any size.
+	if Config.CAMERA_ENABLED and depth >= Config.CAMERA_MIN_DEPTH
+		and rng:NextNumber() < Config.CAMERA_ROOM_CHANCE then
+		local okCam, cameraService = pcall(function()
+			return require(Modules:WaitForChild("CameraService"))
+		end)
+		if okCam and cameraService then
+			local mountCF
+			local marker = clone:FindFirstChild("CameraMount", true)
+			if marker and marker:IsA("BasePart") then
+				mountCF = marker.CFrame
+				marker.Transparency = 1
+				marker.CanCollide = false
+				marker.CanQuery = false
+				marker.CanTouch = false
+			else
+				-- Derive from bounds. Look from the entry end toward the
+				-- exit end so the cone covers the route you must walk.
+				local halfX = boundsSize.X * 0.5
+				local halfY = boundsSize.Y * 0.5
+				local side = (rng:NextInteger(0, 1) == 0) and -1 or 1
+				local lookFrom = entry.CFrame.Position
+					+ Vector3.new(0, math.max(boundsSize.Y - 4, 4), 0)
+				-- Nudge toward a side wall so one lane stays huggable.
+				local rightVec = (exit.CFrame.Position - entry.CFrame.Position).Unit
+					:Cross(Vector3.new(0, 1, 0))
+				if rightVec.Magnitude > 0.01 then
+					lookFrom = lookFrom + rightVec.Unit * (side * math.max(halfX - 2, 0))
+				end
+				local lookAt = exit.CFrame.Position + Vector3.new(0, math.min(halfY, 5), 0)
+				if (lookAt - lookFrom).Magnitude > 0.5 then
+					mountCF = CFrame.lookAt(lookFrom, lookAt)
+				end
+			end
+			if mountCF then
+				cameraService.Spawn(clone, mountCF)
+			end
+		end
+	end
+
 	local exitSign = makeExitPrompt(clone, exit.CFrame, depth)
 	return { Model = clone, Depth = depth, EntryCF = entry.CFrame, ExitCF = exit.CFrame,
 		ExitWidth = math.max(exit.Size.X, 24), BoundsCF = boundsCF, BoundsSize = boundsSize,
